@@ -3,7 +3,7 @@ name: Build Android app
 on:
   push:
     paths:
-      - 'index.html'
+      - 'index*.html'
       - 'icon.png'
       - 'app/**'
       - '.github/workflows/build-apk.yml'
@@ -21,11 +21,14 @@ jobs:
       - name: Check the page and logo are uploaded
         id: chk
         run: |
-          if [ -f index.html ] && [ -f icon.png ]; then
+          HTML="$(ls index*.html 2>/dev/null | head -n 1)"
+          if [ -n "$HTML" ] && [ -f icon.png ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "html=$HTML" >> "$GITHUB_OUTPUT"
+            echo "Using page: $HTML"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "Upload index.html and icon.png to the top level of the repository to build the app."
+            echo "Upload the page (index.html) and icon.png to the top level of the repository to build the app."
           fi
 
       - uses: actions/setup-java@v4
@@ -43,7 +46,7 @@ jobs:
         if: steps.chk.outputs.ready == 'true'
         run: |
           mkdir -p app/src/main/assets
-          cp index.html app/src/main/assets/index.html
+          cp "${{ steps.chk.outputs.html }}" app/src/main/assets/index.html
           curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o app/src/main/assets/three.min.js
           sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js#three.min.js#' app/src/main/assets/index.html
           for s in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
@@ -63,4 +66,4 @@ jobs:
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk AlfiePSantaTracker.apk
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest AlfiePSantaTracker.apk --title "Alfie's Santa Tracker for Android" --notes "Download AlfiePSantaTracker.apk on an Android phone and open it to install."
+          gh release create latest AlfiePSantaTracker.apk --target main --title "Alfie's Santa Tracker for Android" --notes "Download AlfiePSantaTracker.apk on an Android phone and open it to install."
