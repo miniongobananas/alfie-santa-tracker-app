@@ -1,0 +1,66 @@
+name: Build Android app
+
+on:
+  push:
+    paths:
+      - 'index.html'
+      - 'icon.png'
+      - 'app/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the page and logo are uploaded
+        id: chk
+        run: |
+          if [ -f index.html ] && [ -f icon.png ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Upload index.html and icon.png to the top level of the repository to build the app."
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.chk.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.chk.outputs.ready == 'true'
+        with:
+          gradle-version: '8.7'
+
+      - name: Prepare the page and the app icons
+        if: steps.chk.outputs.ready == 'true'
+        run: |
+          mkdir -p app/src/main/assets
+          cp index.html app/src/main/assets/index.html
+          curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o app/src/main/assets/three.min.js
+          sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js#three.min.js#' app/src/main/assets/index.html
+          for s in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+            set -- $s
+            mkdir -p app/src/main/res/mipmap-$1
+            convert icon.png -resize $2x$2 app/src/main/res/mipmap-$1/ic_launcher.png
+          done
+
+      - name: Build the APK
+        if: steps.chk.outputs.ready == 'true'
+        run: gradle --no-daemon assembleDebug
+
+      - name: Publish the APK as a release
+        if: steps.chk.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk AlfiePSantaTracker.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest AlfiePSantaTracker.apk --title "Alfie's Santa Tracker for Android" --notes "Download AlfiePSantaTracker.apk on an Android phone and open it to install."
