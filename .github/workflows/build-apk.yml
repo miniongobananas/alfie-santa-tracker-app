@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -45,6 +45,11 @@ jobs:
       - name: Prepare the page and the app icons
         if: steps.chk.outputs.ready == 'true'
         run: |
+          if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq imagemagick
+          fi
+          IM="$(command -v magick || command -v convert)"
           mkdir -p app/src/main/assets
           cp "${{ steps.chk.outputs.html }}" app/src/main/assets/index.html
           curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o app/src/main/assets/three.min.js
@@ -52,8 +57,9 @@ jobs:
           for s in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
             set -- $s
             mkdir -p app/src/main/res/mipmap-$1
-            convert icon.png -resize $2x$2 app/src/main/res/mipmap-$1/ic_launcher.png
+            "$IM" icon.png -resize $2x$2 app/src/main/res/mipmap-$1/ic_launcher.png
           done
+          ls -la app/src/main/res/mipmap-xxxhdpi app/src/main/assets
 
       - name: Build the APK
         if: steps.chk.outputs.ready == 'true'
